@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.dayflow.app.platform.update.UpdatePhase
+import com.dayflow.app.ui.feature.update.UpdateViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,7 +51,15 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, vm: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    vm: SettingsViewModel = hiltViewModel(),
+    onOpenUpdate: () -> Unit = {},
+    updateVm: UpdateViewModel = hiltViewModel(),
+) {
+    val update by updateVm.state.collectAsStateWithLifecycle()
+    val autoCheck by updateVm.autoCheck.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val status by vm.status.collectAsStateWithLifecycle()
     val notif by vm.notifications.collectAsStateWithLifecycle()
@@ -184,6 +194,38 @@ fun SettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, vm: Settin
                 if (notif.review) {
                     FieldLabel("Remind me at", Modifier.padding(start = 4.dp))
                     TimeField(notif.reviewMinute, { m -> if (m != null) vm.setReviewMinute(m) }, defaultMinute = notif.reviewMinute, clearable = false)
+                }
+
+                // ---- Updates ----
+                SectionTitle("Updates")
+                Text(
+                    "Installed: version ${update.installed.name} (${update.installed.code})",
+                    style = DfType.bodyMedium, color = Df.colors.textPrimary, modifier = Modifier.padding(start = 4.dp),
+                )
+                ToggleRow(
+                    "Check automatically",
+                    "About once every 12 hours DAYFLOW asks GitHub whether a newer release exists. Nothing from your tasks, habits or notes is sent.",
+                    autoCheck, updateVm::setAuto,
+                )
+                ActionButton(if (update.phase == UpdatePhase.CHECKING) "Checking..." else "Check for updates") {
+                    if (update.phase != UpdatePhase.CHECKING) updateVm.check()
+                }
+                when {
+                    update.release != null -> {
+                        Text(
+                            "Version ${update.release?.tag?.removePrefix("v") ?: ""} is available.",
+                            style = DfType.bodyMedium, color = Df.section.accent, modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                        ActionButton("View update") { onOpenUpdate() }
+                    }
+                    update.phase == UpdatePhase.FAILED -> Text(
+                        update.message ?: "Could not check for updates.",
+                        style = DfType.bodySmall, color = Df.colors.textSecondary, modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                    update.phase == UpdatePhase.UP_TO_DATE -> Text(
+                        "You have the latest version.",
+                        style = DfType.bodySmall, color = Df.colors.textSecondary, modifier = Modifier.padding(horizontal = 4.dp),
+                    )
                 }
 
                 // ---- Your data ----

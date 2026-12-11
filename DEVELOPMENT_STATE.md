@@ -9,11 +9,11 @@
 
 - **Project:** DAYFLOW
 - **Repository:** https://github.com/RizarHahs/DayFlow
-- **Current released version:** 0.6.0
-- **Current version code:** 6
+- **Latest published release:** GitHub Release `v0.7.0` (tag at `e6902f9`). **Its APK still reports versionName 0.6.0 / versionCode 6** (Gradle was not bumped when it was tagged). Verified by downloading the APK and reading its manifest.
+- **In development:** versionName `0.8.0`, versionCode `7` (set by the OTA patch). The next release must be tagged `v0.8.0` and attach `app-release.apk`.
 - **Development status:** Active development
 - **Distribution:** GitHub Releases
-- **Current checkpoint:** Glassmorphism redesign — patch 0006 (comprehensive UI refinement) prepared on top of `445c0b6`, awaiting owner build and visual verification, on branch `feature/glass-redesign`
+- **Current checkpoint:** OTA update system (patch 0007) written on branch `feature/ota-update`, based on `e6902f9`. UNVERIFIED: not built, not run on a device (see section 5c).
 
 DAYFLOW is an existing Android productivity application. Development must continue from the existing codebase.
 
@@ -165,6 +165,56 @@ Open risks: no backdrop blur (Haze not approved). The earlier platform-shadow ri
 2. After verification: push the verified commits to `feature/glass-redesign`, then update this file with the owner's result.
 3. Next design step: sheets, dialogs and editors (stage 6): `DfTextField`/`ValueRow` fields, `QuickAddSheet`, AlertDialogs, date/time pickers, `RowMenu` dropdown.
 4. Later: Stage 3 profile/onboarding (greeting name), Stage 4 interaction, backup of profile decision, merge branch to main and release.
+
+---
+
+## 5c. Active Task: In-app OTA update system (patch 0007)
+
+Base: `e6902f9` (tag `v0.7.0`), branch `feature/ota-update`. Requirements: owner's Master Development Prompt, section 7. Owner-approved decisions: version bump to 0.8.0 / 7, PackageInstaller sessions (no FileProvider), 12-hour check interval, OTA before the other redesign work.
+
+### Audit findings (verified)
+- Release assets: every release has one asset `app-release.apk` (12.4 MB). Download URL `https://github.com/RizarHahs/DayFlow/releases/download/<tag>/app-release.apk` answers 302 to `release-assets.githubusercontent.com` (a different host), so the downloader follows redirects by hand and allow-lists every hop.
+- The published v0.7.0 APK is `com.dayflow.app`, 0.6.0 / 6, minSdk 26, targetSdk 35, signed with the v2+ scheme only (no v1 signature file).
+- Release tag format: `vMAJOR.MINOR.PATCH`. Gradle versionName must match the tag without the `v`.
+- GitHub API unauthenticated limit is 60 requests/hour per IP (the authoring environment was rate limited), hence the 12 h throttle + ETag.
+- `MY_PACKAGE_REPLACED` was already handled by `SystemEventReceiver`, so alarms, reminders and WhatsApp messages are re-armed after an update.
+- The manifest previously stated "No INTERNET permission on purpose". That is no longer true; the comment, README and Settings now say what the network is used for.
+
+### What was added
+- `domain/update/UpdateLogic.kt` (pure): `ReleaseInfo`, `UpdateConfig` (repo, hosts, intervals), `Versions` (numeric compare; tags/names with suffixes such as `-beta` are not offered), `UpdatePolicy`, `ReleaseNotes` (Markdown to plain lines).
+- `data/update/`: `ReleaseParser` (JSON to release; rejects drafts, prereleases, odd tags, no/empty/huge/foreign APK; reads GitHub's optional `sha256` digest), `GitHubReleaseClient` (one HTTPS request, ETag, timeouts, rate-limit handling), `UpdateRepository` (throttle, cache, rejected tags, update decision).
+- `platform/update/`: `ApkDownloader` (private cache, resumable with Range, manual redirects, https + host allow-list, size and optional sha256 check), `ApkVerifier` (valid package, `com.dayflow.app`, versionCode strictly higher, same signing certificate), `ApkInstaller` (PackageInstaller session, user confirmation required), `InstallResultReceiver`, `UpdateInstallBus`, `UpdateManager` (singleton state machine: check, download, verify, install).
+- `ui/feature/update/`: `UpdateCard` (glass card at the top of Home: Update, Release notes, Later, progress, Cancel, permission help, errors), `UpdateScreen` (route `update`: versions, date, size, release notes from GitHub), `UpdateViewModel`.
+- Settings: new "Updates" section (installed version, automatic-check switch, Check for updates, View update). `AppPrefs`: update keys (DataStore only; not in the JSON backup).
+- Manifest: `INTERNET`, `REQUEST_INSTALL_PACKAGES`, non-exported `InstallResultReceiver`. No FileProvider.
+- Gradle: only `versionCode 6 -> 7` and `versionName 0.6.0 -> 0.8.0`. Signing configuration untouched.
+- Tests: `UpdateLogicTest` (version compare, URL allow-list, throttle, release parsing fixtures, notes).
+
+### Behaviour notes
+- Automatic checks fail silently (offline, rate limit); a manual check shows the reason. A failed automatic check is retried after 30 minutes, not 12 hours.
+- "Later" hides the Home card for 24 hours; Settings still shows the update.
+- A release whose APK turns out not to be installable (not newer, wrong package or wrong signature) is remembered in DataStore and not offered again. Example: v0.7.0 contains an APK with versionCode 6, so on a 0.6.0/6 install it is offered once, rejected after download, then ignored.
+- The updater cannot update itself the first time: the build containing it must be installed by hand. A debug-signed build cannot be updated by the release APK.
+- Downloads run while the process is alive; an interrupted download resumes later (`.part` file in the app cache). No foreground service was added.
+
+### Verification
+- Performed by the assistant: pure logic (`UpdateLogic.kt`) compiled with kotlinc 2.0.21 and its version / URL / throttle / notes tests run on the JVM: all passed. All 19 changed Kotlin files were run through kotlinc: no syntax errors (the only errors are unresolved Android/Compose/Hilt symbols, expected without the SDK). Full diff reviewed.
+- NOT performed: Gradle build, `ReleaseParser` unit tests (need kotlinx-serialization), any device or emulator test, any real GitHub download or install.
+
+### How to release (owner)
+1. Merge, set `versionName`/`versionCode` to the new values (code must be higher than the last release).
+2. Build the signed release APK. Output: `app/release/app-release.apk` (keep this exact file name).
+3. Create tag `vX.Y.Z` (same as versionName) and a GitHub Release (not draft, not pre-release) with that single APK attached. The release description is shown to users as the release notes.
+
+### How to test end to end (owner)
+1. Build the patch with versionCode temporarily 6 and versionName "0.6.0" (do not commit) and install it over the current app.
+2. Settings > Updates > Check for updates. Expect: it offers v0.7.0 (tag newer than 0.6.0); tapping Update downloads, then Verifying, then refuses with "not newer ... skipped"; v0.7.0 then disappears.
+3. Publish the real v0.8.0 release (0.8.0 / 7). Check again: it offers v0.8.0, shows notes, downloads with progress, asks to allow "Install unknown apps" if needed, then Android's install screen. After installing: data, alarms and settings are intact and Settings shows 0.8.0 (7).
+4. Also try: airplane mode (quiet failure; manual check shows "No internet connection"), Later, Cancel during download, cancelling Android's install dialog.
+
+### Known limitations / next
+- Visual regression pass of the glass UI (patch 0006) is still owed by the owner.
+- Next patches (not started): Home redesign + radial plus menu + hidden bottom bar on Home, circular lane navigation in Tasks, Events/countdown feature.
 
 ---
 

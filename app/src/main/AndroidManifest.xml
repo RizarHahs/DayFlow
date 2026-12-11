@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- No INTERNET permission on purpose: DAYFLOW is offline by construction. -->
+    <!-- INTERNET is used ONLY by the in-app updater: one request to the GitHub Releases API (about every 12 hours,
+         can be switched off in Settings) and, when the user taps Update, one download of the release APK from GitHub.
+         No user data, analytics or tracking is ever sent. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Lets the user approve installing the downloaded DAYFLOW update (Android's "Install unknown apps" switch).
+         Android always shows its own confirmation screen; DAYFLOW can never install silently. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Notifications (runtime permission on Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -69,6 +76,7 @@
 
         <!-- Internal delivery points: not exported -->
         <receiver android:name=".platform.alarm.AlarmReceiver" android:exported="false" />
+        <receiver android:name=".platform.update.InstallResultReceiver" android:exported="false" />
         <receiver android:name=".platform.timer.TimerReceiver" android:exported="false" />
         <receiver android:name=".platform.notify.ReminderReceiver" android:exported="false" />
         <receiver android:name=".platform.whatsapp.ScheduledMessageReceiver" android:exported="false" />

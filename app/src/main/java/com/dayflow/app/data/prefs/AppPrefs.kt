@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -20,6 +21,18 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private val Context.store by preferencesDataStore("dayflow_prefs")
+
+/** Update checker state. Lives in DataStore only; it is not part of the JSON backup. */
+data class UpdatePrefs(
+    val auto: Boolean = true,
+    val lastCheckAt: Long = 0L,
+    val etag: String? = null,
+    val cachedJson: String? = null,
+    val postponedTag: String? = null,
+    val postponedUntil: Long = 0L,
+    /** Tags whose APK was downloaded and found not installable (not newer, wrong package or signature). Never offered again. */
+    val rejectedTags: Set<String> = emptySet(),
+)
 
 data class NotificationSettings(
     val habits: Boolean = true,
@@ -56,6 +69,13 @@ class AppPrefs @Inject constructor(@ApplicationContext private val ctx: Context)
         val lastFinalized = intPreferencesKey("last_finalized_day")
         val attention = booleanPreferencesKey("msg_attention_mode")
         val countryCode = stringPreferencesKey("msg_default_country_code")
+        val updAuto = booleanPreferencesKey("update_auto_check")
+        val updLastCheck = longPreferencesKey("update_last_check_at")
+        val updEtag = stringPreferencesKey("update_etag")
+        val updJson = stringPreferencesKey("update_cached_release")
+        val updPostTag = stringPreferencesKey("update_postponed_tag")
+        val updPostUntil = longPreferencesKey("update_postponed_until")
+        val updRejected = stringSetPreferencesKey("update_rejected_tags")
     }
 
     val notifications: Flow<NotificationSettings> = ctx.store.data.map { p ->
@@ -98,6 +118,35 @@ class AppPrefs @Inject constructor(@ApplicationContext private val ctx: Context)
     suspend fun messageSettingsNow(): MessageSettings = messageSettings.first()
     suspend fun setAttentionMode(v: Boolean) { ctx.store.edit { it[K.attention] = v } }
     suspend fun setDefaultCountryCode(v: String) { ctx.store.edit { it[K.countryCode] = v.trim() } }
+
+    val updatePrefs: Flow<UpdatePrefs> = ctx.store.data.map { p ->
+        UpdatePrefs(
+            auto = p[K.updAuto] ?: true,
+            lastCheckAt = p[K.updLastCheck] ?: 0L,
+            etag = p[K.updEtag],
+            cachedJson = p[K.updJson],
+            postponedTag = p[K.updPostTag],
+            postponedUntil = p[K.updPostUntil] ?: 0L,
+            rejectedTags = p[K.updRejected] ?: emptySet(),
+        )
+    }
+    suspend fun updatePrefsNow(): UpdatePrefs = updatePrefs.first()
+    suspend fun setUpdateAuto(v: Boolean) { ctx.store.edit { it[K.updAuto] = v } }
+    suspend fun saveUpdateCheck(at: Long, etag: String?, json: String) {
+        ctx.store.edit { p ->
+            p[K.updLastCheck] = at
+            p[K.updJson] = json
+            if (etag != null) p[K.updEtag] = etag else p.remove(K.updEtag)
+        }
+    }
+    suspend fun touchUpdateCheck(at: Long) { ctx.store.edit { it[K.updLastCheck] = at } }
+    suspend fun postponeUpdate(tag: String?, until: Long) {
+        ctx.store.edit { p ->
+            if (tag == null) p.remove(K.updPostTag) else p[K.updPostTag] = tag
+            p[K.updPostUntil] = until
+        }
+    }
+    suspend fun rejectUpdate(tag: String) { ctx.store.edit { p -> p[K.updRejected] = (p[K.updRejected] ?: emptySet()) + tag } }
 
     suspend fun lastFinalizedDay(): Int? = ctx.store.data.first()[K.lastFinalized]
     suspend fun setLastFinalizedDay(day: Int) { ctx.store.edit { it[K.lastFinalized] = day } }

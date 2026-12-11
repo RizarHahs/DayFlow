@@ -15,6 +15,7 @@ object Routes {
     const val ALARMS = "alarms"
     const val TIMER = "timer"
     const val SETTINGS = "settings"
+    const val UPDATE = "update"
 
     fun habit(id: Long = 0) = "habit/$id"
     fun task(id: Long = 0, kind: TaskKind) = "task/$id/${kind.name}"

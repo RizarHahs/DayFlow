@@ -5,8 +5,8 @@
 - **App Name:** DAYFLOW
 - **Repository:** https://github.com/RizarHahs/DayFlow
 - **Application ID:** `com.dayflow.app`
-- **Current Released Version:** 0.6.0
-- **Current Version Code:** 6
+- **Latest published release:** v0.7.0 (its APK still says 0.6.0 / code 6)
+- **In development:** 0.8.0 / versionCode 7 (see DEVELOPMENT_STATE.md)
 - **Minimum Android Version:** Android 8.0 (API 26)
 - **Target SDK:** 35 (verify in Gradle before relying on this)
 - **Language:** Kotlin
@@ -157,21 +157,15 @@ The Google Play Store is not currently the distribution channel.
 
 ---
 
-## 8. Planned Update System
+## 8. In-App Update System
 
-An in-app update system using GitHub Releases is a planned feature, not something that should be assumed to be implemented.
+DAYFLOW updates itself from GitHub Releases (implemented in patch 0007; verify the source before relying on details).
 
-The intended functionality includes:
-
-- Checking the latest GitHub release.
-- Comparing the installed version with the latest version.
-- Displaying update notifications.
-- Showing release notes.
-- Downloading the APK.
-- Launching Android's package installer.
-- Allowing the user to approve the installation.
-
-Verify the actual code before assuming any of these capabilities exist.
+- Source: `GET /repos/RizarHahs/DayFlow/releases/latest` (never drafts or pre-releases). One asset named `app-release.apk` per release.
+- Release rule: the Git tag is `v` + Gradle `versionName` (e.g. `v0.8.0` = `0.8.0`), and `versionCode` must increase with every release. Versions are compared numerically, never as text. A tag with a suffix (`-beta`) is not offered.
+- Flow: check (throttled to once per 12 h, plus manual) -> update card / details -> download to the app cache (resumable) -> verify (package `com.dayflow.app`, higher versionCode, same signing key) -> Android PackageInstaller session. Android's confirmation screen is always shown; the app can never install silently.
+- Network use: only `api.github.com`, `github.com` and GitHub's release-asset hosts, https only. No user data is sent. Do not add other network calls without the owner's approval.
+- Never change the application ID or the signing key: updates install over the existing app only when both match.
 
 ---
 

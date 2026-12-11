@@ -39,6 +39,11 @@ import com.dayflow.app.ui.feature.review.ReviewScreen
 import com.dayflow.app.ui.feature.alarm.AlarmEditor
 import com.dayflow.app.ui.feature.alarm.AlarmsScreen
 import com.dayflow.app.ui.feature.settings.SettingsScreen
+import com.dayflow.app.ui.feature.update.UpdateCard
+import com.dayflow.app.ui.feature.update.UpdateHandlers
+import com.dayflow.app.ui.feature.update.UpdateScreen
+import com.dayflow.app.ui.feature.update.UpdateViewModel
+import androidx.compose.ui.platform.LocalContext
 import com.dayflow.app.ui.feature.timer.TimerMiniBar
 import com.dayflow.app.ui.feature.timer.TimerScreen
 import com.dayflow.app.ui.feature.timer.TimerViewModel
@@ -72,6 +77,11 @@ fun DayflowRoot(
     val timer by timerVm.current.collectAsStateWithLifecycle()
     val attention by vm.setupAttention.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshSetup() }
+    val updateVm: UpdateViewModel = hiltViewModel()
+    val updateState by updateVm.state.collectAsStateWithLifecycle()
+    val appContext = LocalContext.current
+    LaunchedEffect(Unit) { updateVm.onAppStart() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { updateVm.onResume() }
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
@@ -129,7 +139,24 @@ fun DayflowRoot(
             exitTransition = { fadeOut(tween(160)) },
         ) {
             composable(Tab.HOME.route) {
-                state?.let { HomeScreen(it, actions, bottomPadding, attention) }
+                state?.let {
+                    HomeScreen(
+                        it, actions, bottomPadding, attention,
+                        banner = if (updateState.bannerVisible) {
+                            {
+                                UpdateCard(
+                                    state = updateState,
+                                    handlers = UpdateHandlers(
+                                        update = updateVm::update, cancel = updateVm::cancel, later = updateVm::later,
+                                        dismissFailure = updateVm::dismissFailure,
+                                        openInstallSettings = { runCatching { appContext.startActivity(updateVm.installSettingsIntent()) } },
+                                        openNotes = { nav.navigate(Routes.UPDATE) },
+                                    ),
+                                )
+                            }
+                        } else null,
+                    )
+                }
             }
             composable(Tab.ROADMAP.route) {
                 RoadmapScreen(
@@ -183,7 +210,8 @@ fun DayflowRoot(
             }
             composable(Routes.MESSAGE, arguments = listOf(idArg)) { MessageEditor(onClose = close) }
             composable(Routes.TIMER) { TimerScreen(timerVm, onBack = close) }
-            composable(Routes.SETTINGS) { SettingsScreen(onBack = close) }
+            composable(Routes.SETTINGS) { SettingsScreen(onBack = close, onOpenUpdate = { nav.navigate(Routes.UPDATE) }) }
+            composable(Routes.UPDATE) { UpdateScreen(onBack = close) }
         }
 
         // Notification taps (e.g. the daily review reminder). Only known, well-formed routes are accepted.

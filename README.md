@@ -80,6 +80,8 @@ Screenshots coming soon.
 ## Privacy & Data
 
 - No account registration is required.
+- DAYFLOW uses the internet only to check GitHub Releases for new versions (about every 12 hours; can be switched off in Settings) and to download an update when you tap Update. None of your tasks, habits, notes or other data is sent anywhere.
+- Updates are never installed silently: Android always asks you to confirm.
 - Your productivity data is stored locally on your device.
 - JSON backup and restore are available.
 - Scheduled WhatsApp messages require WhatsApp to complete the sending process manually.

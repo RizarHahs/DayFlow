@@ -77,6 +77,8 @@ fun HomeScreen(
     bottomPadding: Dp,
     setupAttention: Boolean,
     modifier: Modifier = Modifier,
+    /** Optional card shown under the top icons (the update notice). Null = nothing is added. */
+    banner: (@Composable () -> Unit)? = null,
 ) {
     val now by rememberNow()
     LazyColumn(
@@ -89,6 +91,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item { TopIcons(setupAttention, actions.openMessages, actions.openAlarms, actions.openSettings) }
+        if (banner != null) item(key = "updateBanner") { Box(Modifier.animateItem()) { banner() } }
         item { Header(now, state.score) }
         item { Overview(state) }
         item { NowNext(state.roadmap, now.minuteOfDay()) }

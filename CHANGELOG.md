@@ -34,6 +34,8 @@ This section should be updated as meaningful development work is completed.
 
 ### Added
 
+- (Patch 0007, unverified) In-app update system: checks GitHub Releases (about every 12 hours, or manually in Settings), shows a dismissible update card on Home and a details screen with the real release notes, downloads `app-release.apk` with progress and resume, verifies package, version code and signing key, then opens Android's own install screen. Needs the INTERNET and "Install unknown apps" permissions. Never installs silently.
+- (Patch 0007, unverified) Settings > Updates: installed version, automatic-check switch, Check for updates.
 - (Branch `feature/glass-redesign`) Glass design tokens and `GlassCard` / `Modifier.glass` components (built and installed by owner).
 - (Branch `feature/glass-redesign`) Ambient glow backdrop and denser chrome glass variant (built and installed by owner).
 - (Branch `feature/glass-redesign`) `GlassIconButton`; Home top section (overview, now/next, top icons, day-complete banner, review button) restyled with glass. Visual only (built and installed by owner).
@@ -41,6 +43,8 @@ This section should be updated as meaningful development work is completed.
 
 ### Changed
 
+- (Patch 0007) Version bumped to 0.8.0 (versionCode 7). The v0.7.0 release APK still reports 0.6.0 (6); the updater ignores it safely.
+- (Patch 0007) The app now has the INTERNET permission, used only for update checks and downloads. README and manifest updated accordingly.
 - Light theme background shifted to a cooler neutral.
 - (Patch 0006, unverified) Glass design applied to Home section cards (Foundation, Important, Normal, Extra), bottom bar, timer mini-bar, Tasks rows, Alarms, Messages, Settings, Review, Insights and Roadmap cards. Corner radii unified (24dp cards, 18dp tiles). Back buttons use a shared glass `GlassBackButton`. FAB scrim follows the theme. Visual only.
 - (Patch 0006, unverified) Accessibility: tappable surfaces expose a button role, completion rows announce Completed / Not completed, bottom bar and Tasks lane tabs announce the selected tab, "open" chevrons have a 48dp touch target.
