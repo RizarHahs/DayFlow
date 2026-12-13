@@ -6,11 +6,33 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.heading
+import androidx.compose.foundation.layout.PaddingValues
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import com.dayflow.app.ui.components.EmptyState
+import com.dayflow.app.ui.components.glass
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -43,57 +65,115 @@ fun TasksScreen(
     vm: TasksViewModel = hiltViewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
-    var lane by rememberSaveable { mutableStateOf(Lane.FOUNDATION) }
+    val lanes = Lane.entries
+    val pager = rememberPagerState { lanes.size }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val dark = Df.colors.isDark
+    val s = ui
+
     LaunchedEffect(requestedLane) {
-        if (requestedLane != null) { lane = requestedLane; onLaneShown() }
+        if (requestedLane != null) { pager.animateScrollToPage(requestedLane.ordinal); onLaneShown() }
+    }
+    // A soft tick whenever a lane settles, whether it was reached by swiping or through the dial.
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.settledPage }.drop(1).collect { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
     }
 
-    SectionTheme(lane.section) {
-        Column(modifier.fillMaxSize().statusBarsPadding()) {
-            Text(
-                "Tasks", style = DfType.display, color = Df.colors.textPrimary,
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
-            )
-            Spacer(Modifier.height(14.dp))
-            LaneTabs(lane, { lane = it }, Modifier.padding(horizontal = 16.dp))
-            Spacer(Modifier.height(8.dp))
+    // Nearest lane to the (fractional) pager position; only changes at the halfway point of a swipe.
+    val selected by remember { derivedStateOf { (pager.currentPage + pager.currentPageOffsetFraction).roundToInt().coerceIn(0, lanes.size - 1) } }
+    val stats = lanes.map { l -> s?.let { statsOf(l, it) } ?: LaneStats(0, 0) }
+    val summaries = lanes.mapIndexed { i, l -> LaneText.summary(stats[i], l.optional, l.emptySummary, l.doneSuffix) }
+    val dialItems = lanes.mapIndexed { i, l -> LaneDialItem(l.icon, sectionPalette(l.section, dark).accent, l.label, stats[i].fraction) }
+    val accent by animateColorAsState(sectionPalette(lanes[selected].section, dark).accent, tween(250), label = "tasksAccent")
+    fun goTo(index: Int) {
+        scope.launch { pager.animateScrollToPage(index, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) }
+    }
 
-            val s = ui
-            if (s == null) return@Column
-            LazyColumn(
-                Modifier.weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                when (lane) {
-                    Lane.FOUNDATION -> foundationLane(s, vm, onEditHabit, onNewHabit)
-                    Lane.IMPORTANT -> importantLane(s, vm, onEditTask, onNewTask)
-                    Lane.NORMAL -> normalLane(s, vm, onEditTask, onNewTask)
-                    Lane.EXTRA -> extraLane(s, vm, onEditTask, onNewTask)
+    Column(modifier.fillMaxSize().statusBarsPadding()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("TASKS", style = DfType.label, color = Df.colors.textTertiary)
+                Spacer(Modifier.height(2.dp))
+                Crossfade(targetState = selected, animationSpec = tween(220), label = "laneTitle") { index ->
+                    Column {
+                        Text(
+                            lanes[index].label, style = DfType.display, color = Df.colors.textPrimary,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(summaries[index], style = DfType.bodyMedium, color = accent)
+                    }
+                }
+            }
+            LaneDial(
+                items = dialItems,
+                position = { pager.currentPage + pager.currentPageOffsetFraction },
+                hub = LaneText.hub(stats[selected]),
+                description = "Switch lane. Showing ${lanes[selected].label}. ${summaries[selected]}.",
+                onSelect = ::goTo,
+                onNext = { goTo(LaneDialMath.next(selected, lanes.size)) },
+            )
+        }
+
+        HorizontalPager(
+            state = pager,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            beyondViewportPageCount = 0,
+            key = { lanes[it].name },
+        ) { page ->
+            val lane = lanes[page]
+            SectionTheme(lane.section) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            // Neighbouring lanes dim and shrink a touch while you swipe.
+                            val away = abs(pager.currentPage + pager.currentPageOffsetFraction - page).coerceIn(0f, 1f)
+                            alpha = 1f - 0.4f * away
+                            val scale = 1f - 0.04f * away
+                            scaleX = scale
+                            scaleY = scale
+                        },
+                ) {
+                    if (s != null) {
+                        LaneList(lane, s, vm, bottomPadding, onEditTask, onNewTask, onEditHabit, onNewHabit)
+                    }
                 }
             }
         }
     }
 }
 
+private fun statsOf(lane: Lane, s: TasksUi): LaneStats = when (val kind = lane.taskKind) {
+    null -> s.habits.filter { it.dueToday }.let { due -> LaneStats(due.count { it.done }, due.size) }
+    else -> s.lane(kind).let { tasks -> LaneStats(tasks.count { it.done }, tasks.size) }
+}
+
 @Composable
-private fun LaneTabs(selected: Lane, onSelect: (Lane) -> Unit, modifier: Modifier = Modifier) {
-    val dark = Df.colors.isDark
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Lane.entries.forEach { l ->
-            val on = l == selected
-            val accent = sectionPalette(l.section, dark).accent
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (on) accent.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent)
-                    .border(1.dp, if (on) accent else Df.colors.hairline, RoundedCornerShape(50))
-                    .semantics { this.selected = on }
-                    .pressable(role = Role.Tab) { onSelect(l) },
-                contentAlignment = Alignment.Center,
-            ) { Text(l.label, style = DfType.bodySmall, color = if (on) accent else Df.colors.textSecondary) }
+private fun LaneList(
+    lane: Lane,
+    s: TasksUi,
+    vm: TasksViewModel,
+    bottomPadding: Dp,
+    onEditTask: (Long, TaskKind) -> Unit,
+    onNewTask: (TaskKind) -> Unit,
+    onEditHabit: (Long) -> Unit,
+    onNewHabit: () -> Unit,
+) {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        when (lane) {
+            Lane.FOUNDATION -> foundationLane(s, vm, onEditHabit, onNewHabit)
+            Lane.IMPORTANT -> importantLane(s, vm, onEditTask, onNewTask)
+            Lane.NORMAL -> normalLane(s, vm, onEditTask, onNewTask)
+            Lane.EXTRA -> extraLane(s, vm, onEditTask, onNewTask)
         }
     }
 }
@@ -117,9 +197,8 @@ private fun AddButton(label: String, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .border(1.dp, p.accent.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
             .pressable(onClick = onClick)
+            .glass(RoundedCornerShape(16.dp), tint = p.accent)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -135,14 +214,9 @@ private fun AddButton(label: String, onClick: () -> Unit) {
 private fun LazyListScope.foundationLane(
     s: TasksUi, vm: TasksViewModel, onEdit: (Long) -> Unit, onNew: () -> Unit,
 ) {
-    val due = s.habits.filter { it.dueToday }
-    item {
-        Text(
-            "${due.count { it.done }} of ${due.size} done today",
-            style = DfType.bodyMedium, color = Df.colors.textSecondary, modifier = Modifier.padding(start = 4.dp),
-        )
+    if (s.habits.isEmpty()) item {
+        EmptyState(Icons.Rounded.LocalFireDepartment, "No habits yet", "Add the first one you never want to skip.", Modifier.padding(vertical = 20.dp))
     }
-    if (s.habits.isEmpty()) item { EmptyLine("No habits yet. Add the first one you never want to skip.") }
     item {
         ReorderableColumn(
             items = s.habits, idOf = { it.id },
@@ -188,7 +262,13 @@ private fun LazyListScope.importantLane(
         }
     }
     item { SectionHint("Today") }
-    if (rest.isEmpty()) item { EmptyLine("Nothing critical today. Add the one thing that deserves serious attention.") }
+    if (rest.isEmpty()) item {
+        if (decide.isEmpty()) {
+            EmptyState(Icons.Rounded.Flag, "Nothing critical today", "Add the one thing that deserves serious attention.", Modifier.padding(vertical = 20.dp))
+        } else {
+            EmptyLine("Nothing else critical today.")
+        }
+    }
     items(rest.size) { i ->
         val t = rest[i]
         TaskRow(t, s.today, { vm.toggleTask(t.id) }, { onEdit(t.id, t.kind) }, taskMenu(t, vm, onEdit))
@@ -212,7 +292,9 @@ private fun LazyListScope.normalLane(
     val upcoming = s.upcoming(TaskKind.NORMAL)
 
     item { InlineAdd(onAdd = vm::addNormal) }
-    if (all.isEmpty()) item { EmptyLine("No targets yet. Type one above and press Enter.") }
+    if (all.isEmpty()) item {
+        EmptyState(Icons.Rounded.TaskAlt, "No targets yet", "Type one above and press Enter.", Modifier.padding(vertical = 20.dp))
+    }
     if (open.isNotEmpty()) {
         item {
             ReorderableColumn(
@@ -251,7 +333,9 @@ private fun LazyListScope.extraLane(
     val upcoming = s.upcoming(TaskKind.EXTRA)
 
     item { Text("Optional. Never counts against your day.", style = DfType.bodyMedium, color = Df.colors.textSecondary, modifier = Modifier.padding(start = 4.dp)) }
-    if (all.isEmpty()) item { EmptyLine("Nothing here yet. Add something exciting to try.") }
+    if (all.isEmpty()) item {
+        EmptyState(Icons.Rounded.AutoAwesome, "Nothing here yet", "Add something exciting to try.", Modifier.padding(vertical = 20.dp))
+    }
     items(open.size) { i ->
         val t = open[i]
         TaskRow(t, s.today, { vm.toggleTask(t.id) }, { onEdit(t.id, t.kind) }, taskMenu(t, vm, onEdit))

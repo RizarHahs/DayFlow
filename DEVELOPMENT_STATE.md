@@ -13,7 +13,7 @@
 - **In development:** versionName `0.8.0`, versionCode `7` (set by the OTA patch). The next release must be tagged `v0.8.0` and attach `app-release.apk`.
 - **Development status:** Active development
 - **Distribution:** GitHub Releases
-- **Current checkpoint:** Patch B (Home gateway redesign + radial plus menu) written on branch `feature/home-redesign`, based on `98e64c7` (OTA patch 0007, owner-verified, released as `v0.8.0`). UNVERIFIED: not built, not run on a device (see section 5d).
+- **Current checkpoint:** Patch C (Tasks lane dial + pager + premium polish) written on branch `feature/tasks-lane-dial`, based on `bef0fe6` (patch B, owner-verified). UNVERIFIED: not built, not run on a device (see section 5e).
 
 DAYFLOW is an existing Android productivity application. Development must continue from the existing codebase.
 
@@ -218,9 +218,9 @@ Base: `e6902f9` (tag `v0.7.0`), branch `feature/ota-update`. Requirements: owner
 
 ---
 
-## 5d. Active Task: Home gateway redesign + radial plus menu (patch B)
+## 5d. Completed Task: Home gateway redesign + radial plus menu (patch B, commit `bef0fe6`, owner-verified)
 
-Base: `98e64c7` (branch `feature/ota-update`), new branch `feature/home-redesign`. Requirements: owner's Master Development Prompt sections 2, 3, 4. Owner decisions: keep the plus button bottom-right and use the quarter-circle menu.
+Base: `98e64c7`; delivered as `bef0fe6` on `feature/ota-update`. Requirements: owner's Master Development Prompt sections 2, 3, 4. Owner decisions: keep the plus button bottom-right and use the quarter-circle menu.
 
 ### What changed
 - **Home is a gateway.** `HomeScreen` now shows only: top icons (messages, alarms, settings with the setup-attention dot), the optional update card, the time (large; AM/PM small in 12-hour mode), date, a short quote, and one Now/Next glass card (current slot with minutes left and an elapsed bar, next slot with "in 1h 05m"; tapping the card opens the Roadmap). A quiet "What will you explore today?" nudge sits next to the plus button. Nothing from Tasks, Habits, Ideas or statistics is shown. Content fades/lifts in once with a short stagger.
@@ -231,7 +231,10 @@ Base: `98e64c7` (branch `feature/ota-update`), new branch `feature/home-redesign
 - Geometry analysis: on a 411dp-wide screen the arc fits with neighbours about 55dp apart (touch targets 48dp) and the leftmost label has about 170dp of room, so a half circle on the right edge was not needed. Radius shrinks automatically on narrow or short screens (never below 96dp).
 - Tests: `RadialMathTest` (slots, wrap-around, fading, drag direction, snapping, stagger). Run on the JVM with kotlinc by the assistant: all passed.
 
-### Verification
+### Post-delivery correction
+The delivered patch deleted the five Home card files, but `NormalCard.kt` also held two shared helpers (`InlineAdd`, `priorityColor`) used by Tasks and the editors, so the patch as delivered did not compile. The owner's commit `bef0fe6` restored them in `ui/feature/home/HomeSharedHelpers.kt`. Rule going forward: before deleting a file, list its top-level declarations and grep for uses (a static import-resolution check now runs before every patch).
+
+### Verification (original)
 - Performed by the assistant: `RadialMath.kt` compiled with kotlinc 2.0.21 and `RadialMathTest` (7 tests) run on the JVM, all passed; a syntax scan of every changed Kotlin file found no syntax errors; full diff reviewed. This also found and fixed a real edge case (a touch exactly left of the button produced -180 instead of 180 degrees).
 - NOT performed: Gradle build, any device or emulator run, visual check in light/dark, drag feel and performance of the menu.
 
@@ -246,6 +249,35 @@ Base: `98e64c7` (branch `feature/ota-update`), new branch `feature/home-redesign
 1. Owner: apply, build, check Home (dark and light), the menu (open/close, drag, every item), bar visibility on every tab, back navigation, timer mini-bar position, update card still appearing on Home.
 2. Patch C: circular lane navigation in Tasks (the `requestedLane` plumbing is still in place) and polish.
 3. Patch D: Events and countdown.
+
+---
+
+## 5e. Active Task: Tasks lane dial + premium polish (patch C)
+
+Base: `bef0fe6` (branch `feature/ota-update`), new branch `feature/tasks-lane-dial`. Requirements: owner's Master Development Prompt section 5 (one subsection at a time, compact circular navigation) plus "refine so it feels premium".
+
+### What changed
+- **One lane at a time, swipeable.** The four lanes (Habits, Important, Targets, Extra) are pages of a `HorizontalPager`. Swipe left/right, or use the dial. Neighbouring lanes dim and shrink slightly while swiping; a soft haptic tick marks each lane settling. Each page keeps its own section colours (`SectionTheme` per page). The old pill tab row is gone.
+- **Lane dial** (`LaneDial.kt`, 96dp, top right of the header). A ring with one arc per lane, each filled with that lane's progress today; each lane's icon sits inside the ring; the hub shows the selected lane's done/total ("3/5", a dash when empty). It follows the pager continuously while swiping (the selected arc thickens and brightens, its icon grows). Tap an arc to jump to that lane, tap the hub for the next lane (wraps). Accessible: one button with a spoken summary, a "Show next lane" action and one custom action per lane.
+- **Header.** Small "TASKS" label, the lane name large, and a one-line summary in the lane colour ("3 of 5 done today", "All 5 done today", "Optional · 1 of 3 done", or a friendly empty text), cross-fading as you change lane. This replaced the duplicate "x of y done today" line inside the Habits list.
+- **Premium polish.** Real empty states (icon, title, hint) instead of a plain line in every lane; "New ..." buttons are tinted glass pills; the lane lists keep all existing behaviour (toggle, reorder by long-press drag, inline add, row menus, decisions, upcoming).
+- `Lane` now carries its icon, empty text, optional flag and done suffix. `requestedLane` still works (scrolls the pager to that lane); nothing sets it today.
+- **Not changed:** view models, repositories, database, rows (`TaskRow`/`HabitRow`), editors, navigation, backup.
+- Tests: `LaneLogicTest` (arc geometry and gaps, tap-to-lane mapping, swipe weights, next-lane wrap, hub/summary texts). Run on the JVM with kotlinc by the assistant: all 5 passed.
+
+### Verification
+- Performed by the assistant: `LaneLogic.kt` compiled with kotlinc 2.0.21 and `LaneLogicTest` run (5 tests, all passed); a static check that every `com.dayflow.app` import in the repo resolves to a declaration (only the generated `R` is outside it); syntax scan of changed files (no syntax errors); full diff reviewed.
+- NOT performed: Gradle build, any device run, visual check in light/dark, swipe/drag feel.
+
+### Things to check on the device
+- Swiping between lanes feels smooth; vertical scrolling and long-press drag-reorder inside a lane are not disturbed by the pager.
+- The dial taps land on the right arc (arcs are 46dp quadrants); the hub switches to the next lane.
+- Header text and dial colours in light and dark; empty states in each lane.
+- The haptic tick is pleasant and not doubled when tapping the dial (tap gives one tick from the dial and one when the lane settles; if too much, remove the dial's own).
+
+### Next
+1. Patch D: Events and countdown (Room migration, scheduler, UI, backup).
+2. Stage 3 items still open: profile name/photo and onboarding, reduced-motion handling, backup of profile.
 
 ---
 
