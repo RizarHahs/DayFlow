@@ -1,57 +1,73 @@
 package com.dayflow.app.ui.feature.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Chat
-import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.dayflow.app.domain.model.CategoryProgress
 import com.dayflow.app.domain.model.RoadmapEntry
-import com.dayflow.app.ui.DayUiState
 import com.dayflow.app.ui.components.GlassIconButton
-import com.dayflow.app.ui.components.ProgressRing
-import com.dayflow.app.ui.components.glass
 import com.dayflow.app.ui.components.formatMinute
+import com.dayflow.app.ui.components.glass
 import com.dayflow.app.ui.components.minuteOfDay
 import com.dayflow.app.ui.components.pressable
 import com.dayflow.app.ui.components.rememberNow
-import com.dayflow.app.ui.feature.tasks.Lane
-import com.dayflow.app.ui.theme.*
+import com.dayflow.app.ui.theme.DaySection
+import com.dayflow.app.ui.theme.Df
+import com.dayflow.app.ui.theme.DfShapes
+import com.dayflow.app.ui.theme.DfType
+import com.dayflow.app.ui.theme.PriorityColors
+import com.dayflow.app.ui.theme.sectionPalette
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.roundToInt
 
-/** Everything Home can do. Built once in the root so screens stay previewable. */
+/** What Home can open. Everything else is reached through the plus menu. Built once in the root. */
 class DayActions(
-    val toggleHabit: (Long) -> Unit,
-    val toggleTask: (Long) -> Unit,
-    val addNormal: (String) -> Unit,
-    val togglePin: (Long) -> Unit,
-    val captureIdea: () -> Unit,
-    val openLane: (Lane) -> Unit,
-    val openIdea: (Long) -> Unit,
-    val openIdeas: () -> Unit,
+    val openRoadmap: () -> Unit,
     val openAlarms: () -> Unit,
     val openSettings: () -> Unit,
-    val openReview: () -> Unit,
     val openMessages: () -> Unit,
 )
 
@@ -70,167 +86,167 @@ private fun greeting(hour: Int) = when {
     else -> "GOOD EVENING"
 }
 
+private val ClockStyle = DfType.numeral.copy(
+    fontSize = 76.sp, lineHeight = 80.sp, fontWeight = FontWeight.Medium, letterSpacing = (-2).sp,
+)
+
+/**
+ * Home is a gateway, not a dashboard: the time, today's date, what is happening now and what comes next.
+ * Tasks, habits, ideas and statistics live in their own sections, reached with the plus button (bottom right).
+ * [roadmap] is null until today's data has loaded.
+ */
 @Composable
 fun HomeScreen(
-    state: DayUiState,
+    roadmap: List<RoadmapEntry>?,
     actions: DayActions,
-    bottomPadding: Dp,
     setupAttention: Boolean,
+    menuOpen: Boolean,
     modifier: Modifier = Modifier,
     /** Optional card shown under the top icons (the update notice). Null = nothing is added. */
     banner: (@Composable () -> Unit)? = null,
 ) {
     val now by rememberNow()
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp, end = 16.dp,
-            top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 12.dp,
-            bottom = bottomPadding,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item { TopIcons(setupAttention, actions.openMessages, actions.openAlarms, actions.openSettings) }
-        if (banner != null) item(key = "updateBanner") { Box(Modifier.animateItem()) { banner() } }
-        item { Header(now, state.score) }
-        item { Overview(state) }
-        item { NowNext(state.roadmap, now.minuteOfDay()) }
-        if (state.dayComplete) {
-            item(key = "dayComplete") { Box(Modifier.animateItem()) { DayCompleteBanner() } }
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val h = maxHeight
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, top = statusTop + 12.dp, bottom = navBottom + 24.dp + 60.dp + 24.dp),
+        ) {
+            TopIcons(setupAttention, actions.openMessages, actions.openAlarms, actions.openSettings)
+            if (banner != null) {
+                Spacer(Modifier.height(12.dp))
+                banner()
+            }
+            Spacer(Modifier.height(h * 0.07f))
+            Reveal(0) { TimeBlock(now) }
+            Spacer(Modifier.height(h * 0.05f))
+            if (roadmap != null) {
+                Reveal(1) { NowNextCard(roadmap, now.minuteOfDay(), actions.openRoadmap) }
+            }
         }
-        item { FoundationCard(state.habits, actions.toggleHabit, onOpen = { actions.openLane(Lane.FOUNDATION) }) }
-        item { ImportantCard(state.important, actions.toggleTask, onOpen = { actions.openLane(Lane.IMPORTANT) }) }
-        item { NormalCard(state.normal, actions.toggleTask, actions.addNormal, onOpen = { actions.openLane(Lane.NORMAL) }) }
-        item { ExtraCard(state.extra, state.dayComplete, actions.toggleTask, onOpen = { actions.openLane(Lane.EXTRA) }) }
-        item { IdeasCard(state.ideas, actions.togglePin, actions.captureIdea, actions.openIdea, actions.openIdeas) }
-        item { ReviewButton(state.dayComplete, actions.openReview) }
+
+        // A quiet nudge next to the plus button. It steps aside while the menu is open.
+        AnimatedVisibility(
+            visible = !menuOpen,
+            enter = fadeIn(tween(300)),
+            exit = fadeOut(tween(120)),
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = navBottom + 24.dp + 21.dp),
+        ) {
+            Text("What will you explore today?", style = DfType.bodySmall, color = Df.colors.textTertiary)
+        }
     }
 }
 
+/** Fades and lifts its content in once, a little later for each [index]. */
 @Composable
-private fun Header(now: LocalDateTime, score: Float) {
+private fun Reveal(index: Int, content: @Composable () -> Unit) {
+    val state = remember { MutableTransitionState(false).apply { targetState = true } }
+    AnimatedVisibility(
+        visibleState = state,
+        enter = fadeIn(tween(520, delayMillis = index * 140)) +
+            slideInVertically(tween(520, delayMillis = index * 140)) { it / 8 },
+    ) { content() }
+}
+
+@Composable
+private fun TimeBlock(now: LocalDateTime) {
     val quote = quotes[now.dayOfYear % quotes.size]
-    Row(verticalAlignment = Alignment.Top) {
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(greeting(now.hour), style = DfType.label, color = Df.colors.textSecondary)
-                Spacer(Modifier.width(10.dp))
-                Text(formatMinute(now.minuteOfDay()), style = DfType.monoLarge, color = Df.colors.textTertiary)
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                now.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault())),
-                style = DfType.display, color = Df.colors.textPrimary,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text("\u201C$quote\u201D", style = DfType.bodySmall, color = Df.colors.textSecondary)
-        }
-        Spacer(Modifier.width(12.dp))
-        ProgressRing(score, Modifier.size(84.dp), strokeWidth = 8.dp, colors = BrandRing) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("${(score * 100).roundToInt()}", style = DfType.title, color = Df.colors.textPrimary)
-                Text("TODAY", style = DfType.label.copy(fontSize = 9.sp), color = Df.colors.textTertiary)
-            }
-        }
+    val clock = formatMinute(now.minuteOfDay())
+    // "3:45 PM" -> big "3:45" and a small "PM"; 24-hour times have no suffix.
+    val split = clock.lastIndexOf(' ')
+    val big = if (split > 0) clock.substring(0, split) else clock
+    val small = if (split > 0) clock.substring(split) else ""
+    Column {
+        Text(greeting(now.hour), style = DfType.label, color = Df.colors.textSecondary)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            buildAnnotatedString {
+                append(big)
+                if (small.isNotEmpty()) withStyle(SpanStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold)) { append(small) }
+            },
+            style = ClockStyle,
+            color = Df.colors.textPrimary,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            now.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault())),
+            style = DfType.title, color = Df.colors.textSecondary,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text("\u201C$quote\u201D", style = DfType.bodySmall, color = Df.colors.textTertiary)
     }
 }
 
-@Composable
-private fun Overview(s: DayUiState) {
-    val dark = Df.colors.isDark
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .glass()
-            .padding(vertical = 14.dp, horizontal = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-    ) {
-        MiniStat("Habits", s.foundation, sectionPalette(DaySection.FOUNDATION, dark).accent)
-        MiniStat("Important", s.importantProgress, sectionPalette(DaySection.IMPORTANT, dark).accent)
-        MiniStat("Targets", s.normalProgress, sectionPalette(DaySection.NORMAL, dark).accent)
-        MiniStat("Extra", s.extraProgress, sectionPalette(DaySection.EXTRA, dark).accent)
-    }
-}
+/** "in 51m" / "in 1h 05m". */
+private fun untilText(minutes: Int): String =
+    if (minutes < 60) "in ${minutes}m" else String.format(Locale.getDefault(), "in %dh %02dm", minutes / 60, minutes % 60)
 
 @Composable
-private fun MiniStat(label: String, p: CategoryProgress, color: Color) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        ProgressRing(p.fraction, Modifier.size(48.dp), strokeWidth = 5.dp, colors = listOf(color)) {
-            Text("${p.done}/${p.total}", style = DfType.mono.copy(fontSize = 11.sp), color = Df.colors.textPrimary)
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(label, style = DfType.bodySmall.copy(fontSize = 11.sp), color = Df.colors.textSecondary)
-    }
-}
-
-/** Current / next activity from the roadmap, using real local time. */
-@Composable
-private fun NowNext(roadmap: List<RoadmapEntry>, minute: Int) {
+private fun NowNextCard(roadmap: List<RoadmapEntry>, minute: Int, onOpen: () -> Unit) {
     val sorted = roadmap.sortedBy { it.startMinute }
     val current = sorted.firstOrNull { minute >= it.startMinute && minute < it.endMinute }
     val next = sorted.firstOrNull { it.startMinute > minute }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .glass(raised = true)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1.3f)) {
-            Text("NOW", style = DfType.label, color = sectionPalette(DaySection.FOUNDATION, Df.colors.isDark).accent)
-            Spacer(Modifier.height(4.dp))
-            if (current != null) {
-                Text(current.title, style = DfType.titleSmall, color = Df.colors.textPrimary)
-                Text(
-                    "${formatMinute(current.startMinute)} – ${formatMinute(current.endMinute)} · ${current.endMinute - minute} min left",
-                    style = DfType.mono, color = Df.colors.textSecondary,
-                )
-            } else {
-                Text("Free time", style = DfType.titleSmall, color = Df.colors.textPrimary)
-                Text("Nothing scheduled right now", style = DfType.mono, color = Df.colors.textSecondary)
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Box(Modifier.width(1.dp).height(40.dp).background(Df.colors.hairline))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text("NEXT", style = DfType.label, color = Df.colors.textTertiary)
-            Spacer(Modifier.height(4.dp))
-            if (next != null) {
-                Text(next.title, style = DfType.bodyMedium, color = Df.colors.textPrimary, maxLines = 1)
-                Text("${formatMinute(next.startMinute)} · in ${next.startMinute - minute}m", style = DfType.mono, color = Df.colors.textSecondary)
-            } else {
-                Text("Day wrapped", style = DfType.bodyMedium, color = Df.colors.textPrimary)
-            }
-        }
-    }
-}
+    val accent = sectionPalette(DaySection.FOUNDATION, Df.colors.isDark).accent
 
-@Composable
-private fun DayCompleteBanner() {
-    val shape = DfShapes.glass
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(Brush.horizontalGradient(listOf(Color(0xFF34D399), Color(0xFF38BDF8))))
-            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.5f), Color.White.copy(alpha = 0.08f))), shape)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .pressable(pressedScale = 0.985f, haptic = null, onClick = onOpen)
+            .glass(DfShapes.glass, tint = accent, raised = true)
+            .padding(20.dp),
     ) {
-        Icon(Icons.Rounded.CheckCircle, null, tint = Color(0xFF03261C), modifier = Modifier.size(28.dp))
-        Spacer(Modifier.width(14.dp))
-        Column {
-            Text("Day complete", style = DfType.title, color = Color(0xFF03261C))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("NOW", style = DfType.label, color = accent, modifier = Modifier.weight(1f))
+            Icon(Icons.Rounded.ChevronRight, contentDescription = "Open roadmap", tint = Df.colors.textTertiary, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        if (current != null) {
+            Text(current.title, style = DfType.title.copy(fontSize = 24.sp, lineHeight = 30.sp), color = Df.colors.textPrimary)
+            Spacer(Modifier.height(4.dp))
             Text(
-                "Your main responsibilities are done. Extras are pure bonus.",
-                style = DfType.bodySmall, color = Color(0xFF03261C).copy(alpha = 0.8f),
+                "${formatMinute(current.startMinute)} \u2013 ${formatMinute(current.endMinute)} \u00B7 ${current.endMinute - minute} min left",
+                style = DfType.mono, color = Df.colors.textSecondary,
+            )
+            Spacer(Modifier.height(12.dp))
+            val span = (current.endMinute - current.startMinute).coerceAtLeast(1)
+            ElapsedBar(((minute - current.startMinute).toFloat() / span).coerceIn(0f, 1f), accent)
+        } else {
+            Text("Free time", style = DfType.title.copy(fontSize = 24.sp, lineHeight = 30.sp), color = Df.colors.textPrimary)
+            Spacer(Modifier.height(4.dp))
+            Text("Nothing scheduled right now", style = DfType.mono, color = Df.colors.textSecondary)
+        }
+        Spacer(Modifier.height(16.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Df.colors.hairline))
+        Spacer(Modifier.height(14.dp))
+        Text("NEXT", style = DfType.label, color = Df.colors.textTertiary)
+        Spacer(Modifier.height(4.dp))
+        if (next != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(next.title, style = DfType.bodyMedium, color = Df.colors.textPrimary, maxLines = 1, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(12.dp))
+                Text("${formatMinute(next.startMinute)} \u00B7 ${untilText(next.startMinute - minute)}", style = DfType.mono, color = Df.colors.textSecondary)
+            }
+        } else {
+            Text(
+                if (sorted.isEmpty()) "Nothing planned today" else "Nothing more today",
+                style = DfType.bodyMedium, color = Df.colors.textPrimary,
             )
         }
     }
 }
 
-/** Alarms and Settings entry points. The amber dot means alarm permissions need attention. */
+@Composable
+private fun ElapsedBar(fraction: Float, color: androidx.compose.ui.graphics.Color) {
+    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(Df.colors.hairline)) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceAtLeast(0.02f)).clip(RoundedCornerShape(50)).background(color))
+    }
+}
+
 @Composable
 private fun TopIcons(attention: Boolean, onMessages: () -> Unit, onAlarms: () -> Unit, onSettings: () -> Unit) {
     Row(
@@ -253,22 +269,5 @@ private fun TopIcons(attention: Boolean, onMessages: () -> Unit, onAlarms: () ->
                 )
             }
         }
-    }
-}
-
-/** End-of-day entry. Highlighted once the day is complete, but always available. */
-@Composable
-private fun ReviewButton(dayComplete: Boolean, onClick: () -> Unit) {
-    val c = sectionPalette(DaySection.FOUNDATION, Df.colors.isDark).accent
-    val shape = RoundedCornerShape(50)
-    val base = Modifier.fillMaxWidth().heightIn(min = 56.dp).pressable(onClick = onClick)
-    Row(
-        (if (dayComplete) base.clip(shape).background(c) else base.glass(shape)).padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            if (dayComplete) "Day complete. Review your day" else "Review your day",
-            style = DfType.bodyMedium, color = if (dayComplete) Color(0xFF03261C) else Df.colors.textSecondary,
-        )
     }
 }

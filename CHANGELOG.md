@@ -34,8 +34,10 @@ This section should be updated as meaningful development work is completed.
 
 ### Added
 
-- (Patch 0007, unverified) In-app update system: checks GitHub Releases (about every 12 hours, or manually in Settings), shows a dismissible update card on Home and a details screen with the real release notes, downloads `app-release.apk` with progress and resume, verifies package, version code and signing key, then opens Android's own install screen. Needs the INTERNET and "Install unknown apps" permissions. Never installs silently.
-- (Patch 0007, unverified) Settings > Updates: installed version, automatic-check switch, Check for updates.
+- (Patch B, unverified) Radial plus menu: a quarter-circle arc around the plus button with five items visible and a circular, draggable list (Tasks/Roadmap/Ideas/Insights, Day review, the five creation shortcuts, Timer, Alarm, WhatsApp message). The plus turns red and into a cross while open.
+- (Patch B, unverified) Home gateway: large time, date, quote and a Now/Next card that opens the Roadmap.
+- (Patch 0007) In-app update system: checks GitHub Releases (about every 12 hours, or manually in Settings), shows a dismissible update card on Home and a details screen with the real release notes, downloads `app-release.apk` with progress and resume, verifies package, version code and signing key, then opens Android's own install screen. Needs the INTERNET and "Install unknown apps" permissions. Never installs silently.
+- (Patch 0007) Settings > Updates: installed version, automatic-check switch, Check for updates.
 - (Branch `feature/glass-redesign`) Glass design tokens and `GlassCard` / `Modifier.glass` components (built and installed by owner).
 - (Branch `feature/glass-redesign`) Ambient glow backdrop and denser chrome glass variant (built and installed by owner).
 - (Branch `feature/glass-redesign`) `GlassIconButton`; Home top section (overview, now/next, top icons, day-complete banner, review button) restyled with glass. Visual only (built and installed by owner).
@@ -43,6 +45,8 @@ This section should be updated as meaningful development work is completed.
 
 ### Changed
 
+- (Patch B, unverified) The floating bottom bar is hidden on Home and animates in on the other sections; the plus button and timer mini-bar move down on Home.
+- (Patch B, unverified) Home no longer lists habits, tasks, ideas, progress rings or the review button; those live in their sections.
 - (Patch 0007) Version bumped to 0.8.0 (versionCode 7). The v0.7.0 release APK still reports 0.6.0 (6); the updater ignores it safely.
 - (Patch 0007) The app now has the INTERNET permission, used only for update checks and downloads. README and manifest updated accordingly.
 - Light theme background shifted to a cooler neutral.
@@ -59,7 +63,7 @@ This section should be updated as meaningful development work is completed.
 
 ### Removed
 
-- Nothing documented yet.
+- (Patch B, unverified) The vertical plus menu (`QuickActionFab`) and the five Home section cards (`FoundationCard`, `ImportantCard`, `NormalCard`, `ExtraCard`, `IdeasCard`), replaced by the radial menu and the section screens.
 
 ---
 

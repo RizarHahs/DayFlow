@@ -2,6 +2,14 @@ package com.dayflow.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.Chat
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Today
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -54,7 +62,9 @@ import com.dayflow.app.ui.feature.editor.TaskEditor
 import com.dayflow.app.ui.feature.home.DayActions
 import com.dayflow.app.ui.feature.home.HomeScreen
 import com.dayflow.app.ui.feature.ideas.IdeasScreen
-import com.dayflow.app.ui.feature.quick.QuickActionFab
+import com.dayflow.app.ui.feature.quick.MenuFab
+import com.dayflow.app.ui.feature.quick.RadialItemSpec
+import com.dayflow.app.ui.feature.quick.RadialMenu
 import com.dayflow.app.ui.feature.quick.QuickAddSheet
 import com.dayflow.app.ui.feature.quick.QuickKind
 import com.dayflow.app.ui.feature.roadmap.RoadmapScreen
@@ -65,6 +75,7 @@ import com.dayflow.app.ui.nav.DayflowBottomBar
 import com.dayflow.app.ui.nav.Routes
 import com.dayflow.app.ui.nav.Tab
 import com.dayflow.app.ui.theme.Df
+import com.dayflow.app.ui.theme.sectionPalette
 
 @Composable
 fun DayflowRoot(
@@ -106,17 +117,9 @@ fun DayflowRoot(
     // Not remembered on purpose: closures must see the current route.
     val actions = run {
         DayActions(
-            toggleHabit = vm::toggleHabit,
-            toggleTask = vm::toggleTask,
-            addNormal = { title -> vm.add(NewItem(ItemKind.NORMAL, title)) },
-            togglePin = vm::togglePin,
-            captureIdea = { sheetKind = QuickKind.IDEA },
-            openLane = { lane -> requestedLane = lane; goTab(Tab.TASKS) },
-            openIdea = { id -> nav.navigate(Routes.idea(id)) },
-            openIdeas = { goTab(Tab.IDEAS) },
+            openRoadmap = { goTab(Tab.ROADMAP) },
             openAlarms = { nav.navigate(Routes.ALARMS) },
             openSettings = { nav.navigate(Routes.SETTINGS) },
-            openReview = { nav.navigate(Routes.review(vm.todayNow())) },
             openMessages = { nav.navigate(Routes.MESSAGES) },
         )
     }
@@ -124,6 +127,29 @@ fun DayflowRoot(
     // Floating bar (68dp) + gaps + FAB (60dp) + breathing room, plus the system gesture area.
     val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 176.dp
     val close: () -> Unit = { nav.popBackStack() }
+
+    // Home has no bottom bar: it is a gateway, and the plus menu is its way into the sections.
+    val barVisible = onTab && currentTab != Tab.HOME
+    val fabBottom by animateDpAsState(if (barVisible) 12.dp + 68.dp + 12.dp else 24.dp, tween(260), label = "fabBottom")
+    val timerBottom by animateDpAsState(if (barVisible) 12.dp + 68.dp + 10.dp else 24.dp, tween(260), label = "timerBottom")
+    val dark = Df.colors.isDark
+
+    // The plus menu: the sections you are not in, the day review, every creation shortcut, and the timer/alarm/message tools.
+    val menuItems = buildList {
+        Tab.entries.filter { it != Tab.HOME && it != currentTab }.forEach { tab ->
+            add(RadialItemSpec(tab.label, tab.icon) { goTab(tab) })
+        }
+        add(RadialItemSpec("Day review", Icons.Rounded.Today) { fabExpanded = false; nav.navigate(Routes.review(vm.todayNow())) })
+        listOf(QuickKind.IDEA, QuickKind.HABIT, QuickKind.IMPORTANT, QuickKind.NORMAL, QuickKind.EXTRA).forEach { kind ->
+            val p = sectionPalette(kind.section, dark)
+            add(RadialItemSpec(kind.label, kind.icon, p.accent, p.onAccent) { fabExpanded = false; sheetKind = kind })
+        }
+        add(RadialItemSpec("Timer", Icons.Rounded.Timer) { fabExpanded = false; nav.navigate(Routes.TIMER) })
+        add(RadialItemSpec("Alarm", Icons.Rounded.Alarm) { fabExpanded = false; nav.navigate(Routes.alarm(0)) })
+        add(RadialItemSpec("WhatsApp message", Icons.Rounded.Chat) { fabExpanded = false; nav.navigate(Routes.message(0)) })
+    }
+    // On the Ideas tab one tap captures an idea straight away (unchanged behaviour).
+    val directKind = if (currentTab == Tab.IDEAS) QuickKind.IDEA else null
 
     BackHandler(enabled = fabExpanded) { fabExpanded = false }
 
@@ -139,24 +165,25 @@ fun DayflowRoot(
             exitTransition = { fadeOut(tween(160)) },
         ) {
             composable(Tab.HOME.route) {
-                state?.let {
-                    HomeScreen(
-                        it, actions, bottomPadding, attention,
-                        banner = if (updateState.bannerVisible) {
-                            {
-                                UpdateCard(
-                                    state = updateState,
-                                    handlers = UpdateHandlers(
-                                        update = updateVm::update, cancel = updateVm::cancel, later = updateVm::later,
-                                        dismissFailure = updateVm::dismissFailure,
-                                        openInstallSettings = { runCatching { appContext.startActivity(updateVm.installSettingsIntent()) } },
-                                        openNotes = { nav.navigate(Routes.UPDATE) },
-                                    ),
-                                )
-                            }
-                        } else null,
-                    )
-                }
+                HomeScreen(
+                    roadmap = state?.roadmap,
+                    actions = actions,
+                    setupAttention = attention,
+                    menuOpen = fabExpanded,
+                    banner = if (updateState.bannerVisible) {
+                        {
+                            UpdateCard(
+                                state = updateState,
+                                handlers = UpdateHandlers(
+                                    update = updateVm::update, cancel = updateVm::cancel, later = updateVm::later,
+                                    dismissFailure = updateVm::dismissFailure,
+                                    openInstallSettings = { runCatching { appContext.startActivity(updateVm.installSettingsIntent()) } },
+                                    openNotes = { nav.navigate(Routes.UPDATE) },
+                                ),
+                            )
+                        }
+                    } else null,
+                )
             }
             composable(Tab.ROADMAP.route) {
                 RoadmapScreen(
@@ -222,25 +249,17 @@ fun DayflowRoot(
         }
 
         if (onTab) {
-            AnimatedVisibility(visible = fabExpanded, enter = fadeIn(tween(160)), exit = fadeOut(tween(120))) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(if (Df.colors.isDark) Color(0xD90E0F12) else Color(0xE6F1F2F6))
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            fabExpanded = false
-                        }
-                )
-            }
-
-            DayflowBottomBar(
-                current = currentTab,
-                onSelect = ::goTab,
+            AnimatedVisibility(
+                visible = barVisible,
+                enter = fadeIn(tween(200)) + slideInVertically(tween(260)) { it / 2 },
+                exit = fadeOut(tween(140)) + slideOutVertically(tween(200)) { it / 2 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-            )
+            ) {
+                DayflowBottomBar(current = currentTab, onSelect = ::goTab)
+            }
 
             timer?.let { t ->
                 TimerMiniBar(
@@ -250,22 +269,26 @@ fun DayflowRoot(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(start = 16.dp, end = 88.dp, bottom = 12.dp + 68.dp + 10.dp),
+                        .padding(start = 16.dp, end = 88.dp, bottom = timerBottom),
                 )
             }
 
-            QuickActionFab(
+            RadialMenu(
                 expanded = fabExpanded,
-                onToggle = { fabExpanded = !fabExpanded },
-                onPick = { kind -> fabExpanded = false; sheetKind = kind },
-                onTimer = { fabExpanded = false; nav.navigate(Routes.TIMER) },
-                onAlarm = { fabExpanded = false; nav.navigate(Routes.alarm(0)) },
-                onMessage = { fabExpanded = false; nav.navigate(Routes.message(0)) },
-                directKind = if (currentTab == Tab.IDEAS) QuickKind.IDEA else null,
+                items = menuItems,
+                fabBottom = fabBottom,
+                onClose = { fabExpanded = false },
+            )
+
+            MenuFab(
+                expanded = fabExpanded,
+                onClick = {
+                    if (directKind != null && !fabExpanded) sheetKind = directKind else fabExpanded = !fabExpanded
+                },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
-                    .padding(end = 16.dp, bottom = 12.dp + 68.dp + 12.dp),
+                    .padding(end = 16.dp, bottom = fabBottom),
             )
         }
     }

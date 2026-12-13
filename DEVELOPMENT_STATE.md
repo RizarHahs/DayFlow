@@ -13,7 +13,7 @@
 - **In development:** versionName `0.8.0`, versionCode `7` (set by the OTA patch). The next release must be tagged `v0.8.0` and attach `app-release.apk`.
 - **Development status:** Active development
 - **Distribution:** GitHub Releases
-- **Current checkpoint:** OTA update system (patch 0007) written on branch `feature/ota-update`, based on `e6902f9`. UNVERIFIED: not built, not run on a device (see section 5c).
+- **Current checkpoint:** Patch B (Home gateway redesign + radial plus menu) written on branch `feature/home-redesign`, based on `98e64c7` (OTA patch 0007, owner-verified, released as `v0.8.0`). UNVERIFIED: not built, not run on a device (see section 5d).
 
 DAYFLOW is an existing Android productivity application. Development must continue from the existing codebase.
 
@@ -168,7 +168,7 @@ Open risks: no backdrop blur (Haze not approved). The earlier platform-shadow ri
 
 ---
 
-## 5c. Active Task: In-app OTA update system (patch 0007)
+## 5c. Completed Task: In-app OTA update system (patch 0007, commit `98e64c7`, owner-verified and working; released as `v0.8.0`)
 
 Base: `e6902f9` (tag `v0.7.0`), branch `feature/ota-update`. Requirements: owner's Master Development Prompt, section 7. Owner-approved decisions: version bump to 0.8.0 / 7, PackageInstaller sessions (no FileProvider), 12-hour check interval, OTA before the other redesign work.
 
@@ -215,6 +215,37 @@ Base: `e6902f9` (tag `v0.7.0`), branch `feature/ota-update`. Requirements: owner
 ### Known limitations / next
 - Visual regression pass of the glass UI (patch 0006) is still owed by the owner.
 - Next patches (not started): Home redesign + radial plus menu + hidden bottom bar on Home, circular lane navigation in Tasks, Events/countdown feature.
+
+---
+
+## 5d. Active Task: Home gateway redesign + radial plus menu (patch B)
+
+Base: `98e64c7` (branch `feature/ota-update`), new branch `feature/home-redesign`. Requirements: owner's Master Development Prompt sections 2, 3, 4. Owner decisions: keep the plus button bottom-right and use the quarter-circle menu.
+
+### What changed
+- **Home is a gateway.** `HomeScreen` now shows only: top icons (messages, alarms, settings with the setup-attention dot), the optional update card, the time (large; AM/PM small in 12-hour mode), date, a short quote, and one Now/Next glass card (current slot with minutes left and an elapsed bar, next slot with "in 1h 05m"; tapping the card opens the Roadmap). A quiet "What will you explore today?" nudge sits next to the plus button. Nothing from Tasks, Habits, Ideas or statistics is shown. Content fades/lifts in once with a short stagger.
+- **Removed from Home:** Overview rings, Foundation/Important/Normal/Extra/Ideas cards, day-complete banner, Review button, score ring. Their features all exist elsewhere: toggling, reordering and inline add in Tasks; pinning in Ideas; score and review in Review/Insights. The five card files were deleted (they were used only by Home; git history keeps them). `DayViewModel` is unchanged (it still exposes lists the new Home does not use).
+- **Bottom bar hidden on Home.** It animates in (fade + slide) on Roadmap, Tasks, Ideas, Insights and out again on Home. Editor and other routes still show no bar and no plus button. Navigation uses the same `goTab` (popUpTo start, saveState/restoreState), so back from a section returns to Home and sections restore their state. The plus button and the timer mini-bar move down on Home (24dp) and sit above the bar elsewhere (animated).
+- **Radial plus menu** (`ui/feature/quick/RadialMenu.kt`, `RadialMath.kt`; replaces `QuickActionFab.kt`). Tapping the plus turns it red and rotates it into a cross; a quarter-circle arc opens to its left (radius up to 158dp, items every 20 degrees from 100 to 180 degrees, five visible). Items fan out of the button with a stagger. The ring is circular: drag along the arc to rotate, items wrap around and settle on whole positions; edge items fade. TalkBack gets "Show next/previous menu items" actions. Tap outside or Back closes it. Scrim is lighter than before so Home stays visible.
+- **Menu contents (13, or 12 on a tab):** destinations first (Tasks, Roadmap, Ideas, Insights, minus the section you are in), Day review, then the previous creation shortcuts (Idea, Habit, Important task, Normal target, Extra target), then Timer, Alarm, WhatsApp message. Nothing from the old menu was dropped. On the Ideas tab one tap on the plus still opens the idea capture sheet directly (unchanged).
+- Geometry analysis: on a 411dp-wide screen the arc fits with neighbours about 55dp apart (touch targets 48dp) and the leftmost label has about 170dp of room, so a half circle on the right edge was not needed. Radius shrinks automatically on narrow or short screens (never below 96dp).
+- Tests: `RadialMathTest` (slots, wrap-around, fading, drag direction, snapping, stagger). Run on the JVM with kotlinc by the assistant: all passed.
+
+### Verification
+- Performed by the assistant: `RadialMath.kt` compiled with kotlinc 2.0.21 and `RadialMathTest` (7 tests) run on the JVM, all passed; a syntax scan of every changed Kotlin file found no syntax errors; full diff reviewed. This also found and fixed a real edge case (a touch exactly left of the button produced -180 instead of 180 degrees).
+- NOT performed: Gradle build, any device or emulator run, visual check in light/dark, drag feel and performance of the menu.
+
+### Known limitations / risks to check on device
+- The menu reads the ring offset during composition, so dragging recomposes the 13 small items every frame; check smoothness on the OnePlus 8T.
+- Drag-to-rotate and tap share one container; a drag that starts on an item should rotate the ring, a plain tap should activate the item. Verify both.
+- Items beyond the arc are not composed (only reachable by rotating or the TalkBack actions).
+- On Home the Now/Next card needs today's roadmap to load; until then only the clock block shows.
+- A "next event" hint on Home is deliberately not built yet; it comes with the Events feature (patch D).
+
+### Next
+1. Owner: apply, build, check Home (dark and light), the menu (open/close, drag, every item), bar visibility on every tab, back navigation, timer mini-bar position, update card still appearing on Home.
+2. Patch C: circular lane navigation in Tasks (the `requestedLane` plumbing is still in place) and polish.
+3. Patch D: Events and countdown.
 
 ---
 
